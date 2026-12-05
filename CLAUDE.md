@@ -1,0 +1,62 @@
+# Litmus — project guide for Claude Code
+
+Litmus is an AI business-idea stress-tester. A founder enters a business name, idea, target customer and stage; Claude returns a structured analysis (readiness score, market, top 3 risks, revenue model, competitors, 30-day plan).
+
+Built by Team Litmus (Abdulrahman Nurudeen Olaoluwa, Aroninuola Foluke Glory, Fatai Adam, Isijola Marvellous) for the Claude Builder Club hackathon at UNILAG. The Claude Builder Club has asked for the GitHub repo link so Anthropic's Student Programs team can review it, so code quality and the README matter.
+
+## Stack
+
+- Frontend: React 18 + Vite + TypeScript (strict), React Router, plain CSS (`client/src/index.css`), `lucide-react` icons
+- Backend: Node.js + Express, currently **JavaScript** (ESM) in `server/`
+- AI: `@anthropic-ai/sdk`, forced tool call `submit_analysis` with a JSON schema (`server/litmusPrompt.js`)
+- Deploy: Vercel. `api/index.js` wraps the Express app as one serverless function; `vercel.json` rewrites `/api/*` to it and serves `client/dist`
+- Stateless: no database, no auth
+
+## Layout
+
+```
+shared/        types.ts (Analysis, AnalysisInput, AnalyseResponse...) + mockAnalysis.ts — used by the frontend
+client/src/    main.tsx, App.tsx, index.css, pages/ (Landing, Analyse), components/, lib/ (api.ts, summary.ts)
+server/        app.js (routes, rate limit, errors), analyse.js (Claude call + demo mode),
+               litmusPrompt.js (system prompt + schema), validate.js, mockAnalysis.js (old JS copy), index.js (local server)
+api/index.js   Vercel entry
+test/          api.test.js (node:test, runs in demo mode)
+```
+
+## Commands
+
+```
+npm install
+npm run dev          # Vite on :5173 + API on :3001 (proxy /api)
+npm run typecheck    # tsc strict, frontend + shared
+npm test             # backend tests
+npm run build        # typecheck + build client/dist
+npm run build:demo   # single-file preview build in client/dist-demo (no backend, sample results)
+npm start            # serve API + built frontend on :3001
+```
+
+Env (`.env`, see `.env.example`): `ANTHROPIC_API_KEY` (without it the API runs in demo mode and returns the sample analysis), optional `ANTHROPIC_MODEL`, `LITMUS_MOCK=1`, `RATE_LIMIT_PER_HOUR`.
+
+## Design system (keep it consistent)
+
+Light, modern SaaS look inspired by vrede.app and t-yap.com: Plus Jakarta Sans, brand blue `--brand #2f49f5` with litmus red `--red #f0435a` for risk, rounded cards (20–28px), soft shadows, pill buttons, glass sticky nav, icon tiles in soft tints. All tokens are CSS variables at the top of `client/src/index.css`. No emoji icons; use lucide-react. Must work at 375px wide.
+
+## Conventions and gotchas
+
+- TypeScript strict; shared types live in `shared/types.ts` and are the single source of truth for the API contract.
+- In `useEffect`, never return an expression body like `useEffect(() => window.scrollTo(...))`: newer Chrome returns a Promise from `scrollTo`, React treats it as a cleanup and crashes. Always use a block body.
+- `__LITMUS_DEMO__` is a Vite define: true only in `build:demo` (MemoryRouter + local mock, no fetch).
+- Never commit `.env`. Commits so far use author "Team Litmus".
+
+## Status
+
+Done: full app working end to end, frontend redesigned and migrated to TypeScript, tests passing, demo build.
+
+## Next phase (start here)
+
+1. **Migrate the backend to TypeScript**
+   - Convert `server/*.js` and `api/index.js` to TS, importing types and `mockAnalysis` from `shared/` (delete `server/mockAnalysis.js`).
+   - Make it run on Vercel and locally (e.g. `tsx` for dev; compile or let Vercel build `api/index.ts`).
+   - Validate Claude's output with a runtime schema (e.g. zod) derived from or matched to `shared/types.ts`, instead of the hand-written `isValidAnalysis`.
+   - Port the tests to TS and keep them passing; add a typecheck for server code.
+2. Update the README for the TS backend, then push to GitHub and deploy to Vercel.
