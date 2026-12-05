@@ -5,20 +5,21 @@
 // every serverless instance. Without it, it falls back to an in-memory limit per
 // process, which is fine locally but easy to get around on Vercel.
 
+import type { RequestHandler } from 'express';
 import rateLimit from 'express-rate-limit';
 import { Ratelimit } from '@upstash/ratelimit';
 import { Redis } from '@upstash/redis';
 
 const WINDOW_MS = 60 * 60 * 1000; // 1 hour
 
-export function hasSharedStore() {
+export function hasSharedStore(): boolean {
   const env = process.env;
   return Boolean(
     (env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN) || (env.KV_REST_API_URL && env.KV_REST_API_TOKEN),
   );
 }
 
-export function createAnalyseLimiter() {
+export function createAnalyseLimiter(): RequestHandler {
   const limit = Number(process.env.RATE_LIMIT_PER_HOUR) || 20;
   const message = `You have run ${limit} analyses this hour. Take a break and come back soon.`;
 
@@ -41,18 +42,19 @@ export function createAnalyseLimiter() {
     prefix: 'litmus:analyse',
   });
 
-  return async function sharedLimiter(req, res, next) {
+  return async function sharedLimiter(req, res, next): Promise<void> {
     try {
       const result = await ratelimit.limit(req.ip ?? 'unknown');
       res.set('RateLimit-Limit', String(result.limit));
       res.set('RateLimit-Remaining', String(Math.max(0, result.remaining)));
       if (!result.success) {
         res.set('Retry-After', String(Math.max(1, Math.ceil((result.reset - Date.now()) / 1000))));
-        return res.status(429).json({ error: message });
+        res.status(429).json({ error: message });
+        return;
       }
     } catch (err) {
       // If Redis is unreachable, let the request through rather than take the app down.
-      console.error('[litmus] Rate limit store error:', err?.message);
+      console.error('[litmus] Rate limit store error:', err instanceof Error ? err.message : err);
     }
     next();
   };

@@ -17,7 +17,7 @@ Built by **Team Litmus** (Abdulrahman Nurudeen Olaoluwa, Aroninuola Foluke Glory
 
 Claude is the whole analysis engine. Every request is one Claude API call with:
 
-- a **custom system prompt** (`server/litmusPrompt.js`) that makes Claude act as a blunt VC-grade analyst and adapt to the founder's market and stage
+- a **custom system prompt** (`server/litmusPrompt.ts`) that makes Claude act as a blunt VC-grade analyst and adapt to the founder's market and stage
 - **structured outputs**: the reply is constrained to a JSON schema built from a zod schema (`AnalysisSchema`), so it always renders straight into cards. There is no fragile parsing of free text.
 - **server-side validation** of the full shape (exact counts of risks, competitors and weeks) with the same zod schema before anything reaches the user
 - **refusal handling** with server-side fallbacks, a request timeout, and clear error messages for every failure
@@ -29,7 +29,7 @@ Claude Code was also used to scaffold and build the app.
 | Layer    | Tech                                                       |
 | -------- | ---------------------------------------------------------- |
 | Frontend | React 18 + Vite + TypeScript (strict), React Router, plain CSS |
-| Backend  | Node.js + Express (runs as one Vercel serverless function)  |
+| Backend  | Node.js + Express + TypeScript (strict), one Vercel serverless function |
 | AI       | Claude Opus 5.5 via the Anthropic SDK (`@anthropic-ai/sdk`) |
 | Rate limit | Upstash Redis (shared), in-memory fallback                |
 | Hosting  | Vercel                                                      |
@@ -39,16 +39,17 @@ Claude Code was also used to scaffold and build the app.
 
 ```
 litmus/
-├── api/index.js              # Vercel serverless entry (wraps the Express app)
+├── api/index.ts              # Vercel serverless entry (wraps the Express app)
 ├── server/
-│   ├── app.js                # Express app: routes, security headers, errors
-│   ├── index.js              # Local server (also serves the built frontend)
-│   ├── analyse.js            # Claude API call + demo mode
-│   ├── litmusPrompt.js       # System prompt + zod output schema
-│   ├── rateLimit.js          # Per-IP rate limit (Upstash Redis or in-memory)
-│   ├── validate.js           # Input and output validation
-│   └── mockAnalysis.js       # Sample result for demo mode
-├── shared/                   # Types and sample analysis used by the frontend
+│   ├── app.ts                # Express app: routes, security headers, errors
+│   ├── index.ts              # Local server (also serves the built frontend)
+│   ├── analyse.ts            # Claude API call + demo mode
+│   ├── litmusPrompt.ts       # System prompt + zod output schema
+│   ├── rateLimit.ts          # Per-IP rate limit (Upstash Redis or in-memory)
+│   └── validate.ts           # Input and output validation
+├── shared/
+│   ├── types.ts              # API contract shared by frontend and backend
+│   └── mockAnalysis.ts       # Sample result for demo mode and the preview build
 ├── client/
 │   ├── index.html
 │   └── src/
@@ -56,7 +57,7 @@ litmus/
 │       ├── pages/            # Landing, Analyse
 │       ├── components/       # Header, InputForm, LoadingState, ResultsPanel, ScoreRing, ...
 │       └── lib/              # API client, share summary
-├── test/api.test.js          # API, validation and Claude-call tests (node:test)
+├── test/api.test.ts          # API, validation and Claude-call tests (node:test + tsx)
 ├── .github/workflows/ci.yml  # Typecheck, test and build on every push and PR
 ├── vercel.json
 └── vite.config.ts
@@ -83,7 +84,7 @@ Other scripts:
 
 ```bash
 npm test          # API, validation and Claude-call tests (no API key needed)
-npm run typecheck # TypeScript, strict
+npm run typecheck # TypeScript, strict (frontend and backend)
 npm run build     # typecheck + build the frontend to client/dist
 npm start         # serve API + built frontend on one port (3001)
 ```

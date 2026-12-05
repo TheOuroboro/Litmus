@@ -1,4 +1,4 @@
-import type { Analysis, AnalysisInput } from './types';
+import type { Analysis, AnalysisInput } from './types.js';
 
 /** Sample analysis for demo mode (no API key) and the standalone preview build. */
 export function mockAnalysis({ businessName, targetCustomer, stage }: AnalysisInput): Analysis {

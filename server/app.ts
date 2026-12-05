@@ -1,11 +1,12 @@
-import express from 'express';
+import express, { type ErrorRequestHandler, type Express } from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import { validateInput } from './validate.js';
 import { runAnalysis, isMockMode, isMisconfigured, AnalysisError } from './analyse.js';
 import { createAnalyseLimiter } from './rateLimit.js';
+import type { AnalyseResponse, ApiError } from '../shared/types.js';
 
-export function createApp() {
+export function createApp(): Express {
   const app = express();
 
   app.set('trust proxy', 1); // correct client IPs behind Vercel's proxy
@@ -34,7 +35,7 @@ export function createApp() {
     res.json({ status: 'ok', mode: isMockMode() ? 'demo' : 'live' });
   });
 
-  app.post('/api/analyse', analyseLimiter, async (req, res) => {
+  app.post<never, AnalyseResponse | ApiError>('/api/analyse', analyseLimiter, async (req, res) => {
     const result = validateInput(req.body);
     if (!result.ok) return res.status(400).json({ error: result.error });
 
@@ -58,14 +59,14 @@ export function createApp() {
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
 
-  // Malformed JSON etc.
-  // eslint-disable-next-line no-unused-vars
-  app.use((err, _req, res, _next) => {
-    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body.' });
-    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'Request too large.' });
+  // Malformed JSON, oversized bodies and anything else that escaped a route.
+  const onError: ErrorRequestHandler = (err: { type?: string }, _req, res, _next) => {
+    if (err.type === 'entity.parse.failed') return void res.status(400).json({ error: 'Invalid JSON body.' });
+    if (err.type === 'entity.too.large') return void res.status(413).json({ error: 'Request too large.' });
     console.error('[litmus] error:', err);
     res.status(500).json({ error: 'Something went wrong.' });
-  });
+  };
+  app.use(onError);
 
   return app;
 }

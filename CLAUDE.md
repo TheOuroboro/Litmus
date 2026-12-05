@@ -7,21 +7,21 @@ Built by Team Litmus (Abdulrahman Nurudeen Olaoluwa, Aroninuola Foluke Glory, Fa
 ## Stack
 
 - Frontend: React 18 + Vite + TypeScript (strict), React Router, plain CSS (`client/src/index.css`), `lucide-react` icons
-- Backend: Node.js + Express, currently **JavaScript** (ESM) in `server/`
-- AI: `@anthropic-ai/sdk` 1.x, model `claude-opus-5-5` (effort `low`), structured outputs (`output_config.format`) from the zod `AnalysisSchema` in `server/litmusPrompt.js`, server-side `fallbacks: "default"` for refusals. Opus 5.5 rejects forced `tool_choice`, so don't go back to a forced tool call.
-- Deploy: Vercel. `api/index.js` wraps the Express app as one serverless function; `vercel.json` rewrites `/api/*` to it and serves `client/dist`
+- Backend: Node.js + Express + TypeScript (strict, ESM) in `server/`, run with `tsx` (no compile step). Relative imports use `.js` extensions (NodeNext), e.g. `'../shared/types.js'`.
+- AI: `@anthropic-ai/sdk` 1.x, model `claude-opus-5-5` (effort `low`), structured outputs (`output_config.format`) from the zod `AnalysisSchema` in `server/litmusPrompt.ts`, server-side `fallbacks: "default"` for refusals. Opus 5.5 rejects forced `tool_choice`, so don't go back to a forced tool call.
+- Deploy: Vercel. `api/index.ts` (compiled by Vercel) wraps the Express app as one serverless function; `vercel.json` rewrites `/api/*` to it and serves `client/dist`
 - Stateless: no database, no auth
 
 ## Layout
 
 ```
-shared/        types.ts (Analysis, AnalysisInput, AnalyseResponse...) + mockAnalysis.ts — used by the frontend
+shared/        types.ts (Analysis, AnalysisInput, AnalyseResponse...) + mockAnalysis.ts — used by frontend and backend
 client/src/    main.tsx, App.tsx, index.css, pages/ (Landing, Analyse), components/, lib/ (api.ts, summary.ts)
-server/        app.js (routes, rate limit, errors), analyse.js (Claude call + demo mode),
-               litmusPrompt.js (system prompt + zod schema), rateLimit.js (Upstash or in-memory), validate.js,
-               mockAnalysis.js (old JS copy), index.js (local server)
-api/index.js   Vercel entry
-test/          api.test.js (node:test, runs in demo mode)
+server/        app.ts (routes, errors), analyse.ts (Claude call + demo mode),
+               litmusPrompt.ts (system prompt + zod schema), rateLimit.ts (Upstash or in-memory), validate.ts,
+               index.ts (local server)
+api/index.ts   Vercel entry
+test/          api.test.ts (node:test via tsx; demo mode, Claude calls stubbed)
 ```
 
 ## Commands
@@ -29,7 +29,7 @@ test/          api.test.js (node:test, runs in demo mode)
 ```
 npm install
 npm run dev          # Vite on :5173 + API on :3001 (proxy /api)
-npm run typecheck    # tsc strict, frontend + shared
+npm run typecheck    # tsc strict: tsconfig.json (frontend) + tsconfig.server.json (server, api, shared, test)
 npm test             # backend tests
 npm run build        # typecheck + build client/dist
 npm run build:demo   # single-file preview build in client/dist-demo (no backend, sample results)
@@ -44,20 +44,16 @@ Light, modern SaaS look inspired by vrede.app and t-yap.com: Plus Jakarta Sans, 
 
 ## Conventions and gotchas
 
-- TypeScript strict; shared types live in `shared/types.ts` and are the single source of truth for the API contract.
+- TypeScript strict; shared types live in `shared/types.ts` and are the single source of truth for the API contract. `server/litmusPrompt.ts` has a compile-time check that `z.infer<typeof AnalysisSchema>` equals `Analysis`, so change both together.
 - In `useEffect`, never return an expression body like `useEffect(() => window.scrollTo(...))`: newer Chrome returns a Promise from `scrollTo`, React treats it as a cleanup and crashes. Always use a block body.
 - `__LITMUS_DEMO__` is a Vite define: true only in `build:demo` (MemoryRouter + local mock, no fetch).
 - Never commit `.env`. Commits so far use author "Team Litmus".
 
 ## Status
 
-Done: full app working end to end, frontend redesigned and migrated to TypeScript, tests passing, demo build. Production hardening: current model + SDK 1.x, structured outputs, refusal/timeout handling, shared rate limit, helmet + Vercel security headers, no idea text in logs, 503 when the key is missing in production, GitHub Actions CI.
+Done: full app working end to end, frontend redesigned and migrated to TypeScript, tests passing, demo build. Production hardening: current model + SDK 1.x, structured outputs, refusal/timeout handling, shared rate limit, helmet + Vercel security headers, no idea text in logs, 503 when the key is missing in production, GitHub Actions CI. Backend migrated to TypeScript (tsx, server typecheck, typed tests).
 
 ## Next phase (start here)
 
-1. **Migrate the backend to TypeScript**
-   - Convert `server/*.js` and `api/index.js` to TS, importing types and `mockAnalysis` from `shared/` (delete `server/mockAnalysis.js`).
-   - Make it run on Vercel and locally (e.g. `tsx` for dev; compile or let Vercel build `api/index.ts`).
-   - Claude's output is already validated with zod (`AnalysisSchema`); when porting, make `shared/types.ts` and the schema agree (e.g. `z.infer` checked against `Analysis`).
-   - Port the tests to TS and keep them passing; add a typecheck for server code.
-2. Update the README for the TS backend, then push to GitHub and deploy to Vercel.
+1. Push to GitHub and deploy to Vercel. On the first deploy, check that Vercel compiles `api/index.ts` and `/api/health` returns `live` (set `ANTHROPIC_API_KEY`, ideally Upstash too).
+2. Run one real analysis against production and check the result renders.

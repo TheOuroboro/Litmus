@@ -1,4 +1,4 @@
-// Local / self-hosted entry point. On Vercel, api/index.js is used instead.
+// Local / self-hosted entry point. On Vercel, api/index.ts is used instead.
 import 'dotenv/config';
 import path from 'node:path';
 import fs from 'node:fs';

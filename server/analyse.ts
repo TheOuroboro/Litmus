@@ -1,10 +1,14 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { betaZodOutputFormat } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { LITMUS_SYSTEM_PROMPT, AnalysisSchema, buildUserMessage } from './litmusPrompt.js';
-import { mockAnalysis } from './mockAnalysis.js';
+import { mockAnalysis } from '../shared/mockAnalysis.js';
+import type { Analysis, AnalysisInput } from '../shared/types.js';
+
+type Effort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+const EFFORTS: readonly Effort[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export const DEFAULT_MODEL = 'claude-opus-5-5';
-export const DEFAULT_EFFORT = 'low';
+export const DEFAULT_EFFORT: Effort = 'low';
 
 // Models that accept `fallbacks: "default"`: if a safety classifier declines the
 // request, the API re-runs it on a fallback model instead of returning a refusal.
@@ -14,8 +18,8 @@ const SERVER_FALLBACK_MODELS = new Set(['claude-opus-5-5', 'claude-sonnet-5-5', 
 // maxDuration in vercel.json, so users get a clean error instead of a crash.
 const CLAUDE_TIMEOUT_MS = 90_000;
 
-let client;
-function getClient() {
+let client: Anthropic | undefined;
+function getClient(): Anthropic {
   if (!client) {
     client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY, timeout: CLAUDE_TIMEOUT_MS, maxRetries: 1 });
   }
@@ -25,25 +29,44 @@ function getClient() {
 const isProduction = () => process.env.NODE_ENV === 'production';
 
 /** Demo mode: forced with LITMUS_MOCK=1, or automatic when there is no API key outside production. */
-export function isMockMode() {
+export function isMockMode(): boolean {
   if (process.env.LITMUS_MOCK === '1') return true;
   return !process.env.ANTHROPIC_API_KEY && !isProduction();
 }
 
 /** In production a missing API key is a deploy mistake: fail loudly rather than serve sample results. */
-export function isMisconfigured() {
+export function isMisconfigured(): boolean {
   return !isMockMode() && !process.env.ANTHROPIC_API_KEY;
 }
 
+/** An error with a user-facing message and the HTTP status to answer with. */
 export class AnalysisError extends Error {
-  constructor(message, status = 502) {
+  constructor(
+    message: string,
+    readonly status = 502,
+  ) {
     super(message);
-    this.status = status;
+    this.name = 'AnalysisError';
   }
 }
 
-/** Runs one Litmus analysis. Returns { analysis, model, mock }. */
-export async function runAnalysis(input) {
+export interface AnalysisResult {
+  analysis: Analysis;
+  /** The model that actually answered ("mock" in demo mode). */
+  model: string;
+  mock: boolean;
+}
+
+function resolveEffort(): Effort {
+  const value = process.env.ANTHROPIC_EFFORT;
+  if (!value) return DEFAULT_EFFORT;
+  if ((EFFORTS as readonly string[]).includes(value)) return value as Effort;
+  console.warn(`[litmus] Ignoring unknown ANTHROPIC_EFFORT "${value}", using "${DEFAULT_EFFORT}".`);
+  return DEFAULT_EFFORT;
+}
+
+/** Runs one Litmus analysis. */
+export async function runAnalysis(input: AnalysisInput): Promise<AnalysisResult> {
   if (isMockMode()) {
     // Lets the team demo / build the UI without an API key.
     await new Promise((r) => setTimeout(r, 1800));
@@ -56,7 +79,7 @@ export async function runAnalysis(input) {
   }
 
   const model = process.env.ANTHROPIC_MODEL || DEFAULT_MODEL;
-  const effort = process.env.ANTHROPIC_EFFORT || DEFAULT_EFFORT;
+  const effort = resolveEffort();
   const useFallbacks = SERVER_FALLBACK_MODELS.has(model);
 
   let response;
@@ -84,7 +107,8 @@ export async function runAnalysis(input) {
       console.error('[litmus] Claude API timed out.');
       throw new AnalysisError('The analysis took too long. Please try again.', 504);
     }
-    console.error('[litmus] Claude API error:', err?.status, err?.message);
+    const status = err instanceof Anthropic.APIError ? err.status : undefined;
+    console.error('[litmus] Claude API error:', status, err instanceof Error ? err.message : err);
     throw new AnalysisError('Claude could not complete the analysis. Please try again.');
   }
 
@@ -97,7 +121,7 @@ export async function runAnalysis(input) {
     .filter((block) => block.type === 'text')
     .map((block) => block.text)
     .join('');
-  let json = null;
+  let json: unknown = null;
   try {
     json = JSON.parse(text);
   } catch {

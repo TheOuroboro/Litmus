@@ -5,6 +5,7 @@
 // when it parses the reply.
 
 import { z } from 'zod';
+import type { Analysis, AnalysisInput } from '../shared/types.js';
 
 export const LITMUS_SYSTEM_PROMPT = `You are Litmus, a world-class business analyst and strategic advisor built to stress-test startup ideas. When a founder gives you their business idea, target customer, and current stage, you return a structured, brutally honest, and highly specific business analysis.
 
@@ -19,7 +20,7 @@ Rules:
 - The 30-day plan has exactly 4 weeks with 2 to 4 actions each; every action is something one founder can do that week.
 - verdict.score is an integer from 0 to 100: how ready this idea is to pursue right now. Be calibrated — most ideas land between 35 and 75.`;
 
-const str = (description) => z.string().min(1).describe(description);
+const str = (description: string) => z.string().min(1).describe(description);
 
 export const AnalysisSchema = z.object({
   verdict: z.object({
@@ -61,7 +62,13 @@ export const AnalysisSchema = z.object({
     .describe('Exactly 4 weeks'),
 });
 
-export function buildUserMessage({ businessName, description, targetCustomer, stage }) {
+// Compile-time guard: the runtime schema and the shared API types must describe
+// exactly the same shape. If either side changes alone, `npm run typecheck` fails.
+type Equals<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+const schemaMatchesTypes: Equals<z.infer<typeof AnalysisSchema>, Analysis> = true;
+void schemaMatchesTypes;
+
+export function buildUserMessage({ businessName, description, targetCustomer, stage }: AnalysisInput): string {
   return [
     `Business name: ${businessName}`,
     `Idea: ${description}`,
