@@ -1,6 +1,10 @@
-// The Litmus system prompt + the JSON schema Claude must fill.
-// Claude is forced to answer through the `submit_analysis` tool, so the
-// response is always structured JSON that matches ANALYSIS_SCHEMA.
+// The Litmus system prompt + the schema Claude's answer must match.
+// Claude replies through structured outputs (`output_config.format`), so the
+// response is always JSON that matches AnalysisSchema. The SDK sends the parts
+// of the schema the API supports and checks the rest (exact array lengths)
+// when it parses the reply.
+
+import { z } from 'zod';
 
 export const LITMUS_SYSTEM_PROMPT = `You are Litmus, a world-class business analyst and strategic advisor built to stress-test startup ideas. When a founder gives you their business idea, target customer, and current stage, you return a structured, brutally honest, and highly specific business analysis.
 
@@ -11,91 +15,51 @@ Rules:
 - Market size: give a concrete estimate with units and a one-line basis for it. Never say "large" or "huge" without a number.
 - Competitors: name real companies or real substitutes (including "doing nothing" / spreadsheets / WhatsApp groups if that is the true competitor).
 - Pricing suggestions must include an actual price point.
-- The 30-day plan has exactly 4 weeks; every action is something one founder can do that week.
-- verdict.score is 0-100: how ready this idea is to pursue right now. Be calibrated — most ideas land between 35 and 75.
+- Give exactly 3 risks, 2 revenue models and 3 competitors.
+- The 30-day plan has exactly 4 weeks with 2 to 4 actions each; every action is something one founder can do that week.
+- verdict.score is an integer from 0 to 100: how ready this idea is to pursue right now. Be calibrated — most ideas land between 35 and 75.`;
 
-Always respond by calling the submit_analysis tool. Never reply with prose.`;
+const str = (description) => z.string().min(1).describe(description);
 
-const str = (description) => ({ type: 'string', description });
-
-export const ANALYSIS_SCHEMA = {
-  type: 'object',
-  additionalProperties: false,
-  required: ['verdict', 'marketOpportunity', 'topRisks', 'revenueModel', 'competitors', 'actionPlan'],
-  properties: {
-    verdict: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['score', 'headline', 'summary'],
-      properties: {
-        score: { type: 'integer', minimum: 0, maximum: 100, description: 'Idea readiness score 0-100' },
-        headline: str('One punchy line verdict, max 12 words'),
-        summary: str('2-3 sentence honest summary of the idea'),
-      },
-    },
-    marketOpportunity: {
-      type: 'object',
-      additionalProperties: false,
-      required: ['size', 'trend', 'idealCustomer'],
-      properties: {
-        size: str('Concrete market size estimate with basis'),
-        trend: str('Key market trend and direction'),
-        idealCustomer: str('Sharp ideal customer profile'),
-      },
-    },
-    topRisks: {
-      type: 'array',
-      minItems: 3,
-      maxItems: 3,
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['risk', 'explanation'],
-        properties: { risk: str('Short risk title'), explanation: str('Why it matters and how to mitigate') },
-      },
-    },
-    revenueModel: {
-      type: 'array',
-      minItems: 2,
-      maxItems: 2,
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['model', 'description', 'pricingSuggestion'],
-        properties: {
-          model: str('Revenue model name'),
-          description: str('How it works for this business'),
-          pricingSuggestion: str('Concrete price point'),
-        },
-      },
-    },
-    competitors: {
-      type: 'array',
-      minItems: 3,
-      maxItems: 3,
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['name', 'strength', 'weakness'],
-        properties: { name: str('Competitor name'), strength: str('Their edge'), weakness: str('Gap you can exploit') },
-      },
-    },
-    actionPlan: {
-      type: 'array',
-      minItems: 4,
-      maxItems: 4,
-      items: {
-        type: 'object',
-        additionalProperties: false,
-        required: ['week', 'actions'],
-        properties: {
-          week: str('e.g. "Week 1 — Validate demand"'),
-          actions: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string' } },
-        },
-      },
-    },
-  },
-};
+export const AnalysisSchema = z.object({
+  verdict: z.object({
+    score: z.number().describe('Idea readiness score, an integer from 0 to 100'),
+    headline: str('One punchy line verdict, max 12 words'),
+    summary: str('2-3 sentence honest summary of the idea'),
+  }),
+  marketOpportunity: z.object({
+    size: str('Concrete market size estimate with basis'),
+    trend: str('Key market trend and direction'),
+    idealCustomer: str('Sharp ideal customer profile'),
+  }),
+  topRisks: z
+    .array(z.object({ risk: str('Short risk title'), explanation: str('Why it matters and how to mitigate') }))
+    .length(3)
+    .describe('Exactly 3 risks'),
+  revenueModel: z
+    .array(
+      z.object({
+        model: str('Revenue model name'),
+        description: str('How it works for this business'),
+        pricingSuggestion: str('Concrete price point'),
+      }),
+    )
+    .length(2)
+    .describe('Exactly 2 revenue models'),
+  competitors: z
+    .array(z.object({ name: str('Competitor name'), strength: str('Their edge'), weakness: str('Gap you can exploit') }))
+    .length(3)
+    .describe('Exactly 3 competitors'),
+  actionPlan: z
+    .array(
+      z.object({
+        week: str('e.g. "Week 1 — Validate demand"'),
+        actions: z.array(z.string().min(1)).min(2).max(4).describe('2 to 4 actions'),
+      }),
+    )
+    .length(4)
+    .describe('Exactly 4 weeks'),
+});
 
 export function buildUserMessage({ businessName, description, targetCustomer, stage }) {
   return [

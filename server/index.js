@@ -5,7 +5,8 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { createApp } from './app.js';
-import { isMockMode } from './analyse.js';
+import { isMockMode, isMisconfigured } from './analyse.js';
+import { hasSharedStore } from './rateLimit.js';
 
 const app = createApp();
 const PORT = Number(process.env.PORT) || 3001;
@@ -20,6 +21,12 @@ if (fs.existsSync(dist)) {
 app.listen(PORT, () => {
   console.log(`[litmus] API listening on http://localhost:${PORT}`);
   if (isMockMode()) {
-    console.log('[litmus] DEMO MODE: no ANTHROPIC_API_KEY set — returning sample analyses.');
+    console.log('[litmus] DEMO MODE: returning sample analyses (no API key, or LITMUS_MOCK=1).');
+  }
+  if (isMisconfigured()) {
+    console.error('[litmus] ANTHROPIC_API_KEY is not set: /api/analyse will return 503.');
+  }
+  if (!hasSharedStore()) {
+    console.log('[litmus] Rate limit: in-memory (set UPSTASH_REDIS_REST_URL/TOKEN to share it).');
   }
 });

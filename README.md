@@ -18,8 +18,9 @@ Built by **Team Litmus** (Abdulrahman Nurudeen Olaoluwa, Aroninuola Foluke Glory
 Claude is the whole analysis engine. Every request is one Claude API call with:
 
 - a **custom system prompt** (`server/litmusPrompt.js`) that makes Claude act as a blunt VC-grade analyst and adapt to the founder's market and stage
-- a **forced tool call** (`submit_analysis`) with a strict JSON schema, so the output is always structured and renders straight into cards. There is no fragile parsing of free text.
-- **server-side validation** of the response shape before anything reaches the user
+- **structured outputs**: the reply is constrained to a JSON schema built from a zod schema (`AnalysisSchema`), so it always renders straight into cards. There is no fragile parsing of free text.
+- **server-side validation** of the full shape (exact counts of risks, competitors and weeks) with the same zod schema before anything reaches the user
+- **refusal handling** with server-side fallbacks, a request timeout, and clear error messages for every failure
 
 Claude Code was also used to scaffold and build the app.
 
@@ -27,11 +28,12 @@ Claude Code was also used to scaffold and build the app.
 
 | Layer    | Tech                                                       |
 | -------- | ---------------------------------------------------------- |
-| Frontend | React 18 + Vite, React Router, plain CSS variables          |
-| Backend  | Node.js + Express (runs as one Vercel serverless function) |
-| AI       | Anthropic Claude API (`@anthropic-ai/sdk`)                 |
-| Hosting  | Vercel                                                     |
-| Data     | None. Stateless MVP, no accounts, nothing stored            |
+| Frontend | React 18 + Vite + TypeScript (strict), React Router, plain CSS |
+| Backend  | Node.js + Express (runs as one Vercel serverless function)  |
+| AI       | Claude Opus 5.5 via the Anthropic SDK (`@anthropic-ai/sdk`) |
+| Rate limit | Upstash Redis (shared), in-memory fallback                |
+| Hosting  | Vercel                                                      |
+| Data     | None. Stateless, no accounts, no idea text stored or logged  |
 
 ## Project structure
 
@@ -39,27 +41,30 @@ Claude Code was also used to scaffold and build the app.
 litmus/
 ├── api/index.js              # Vercel serverless entry (wraps the Express app)
 ├── server/
-│   ├── app.js                # Express app: routes, rate limit, errors
+│   ├── app.js                # Express app: routes, security headers, errors
 │   ├── index.js              # Local server (also serves the built frontend)
 │   ├── analyse.js            # Claude API call + demo mode
-│   ├── litmusPrompt.js       # System prompt + JSON output schema
+│   ├── litmusPrompt.js       # System prompt + zod output schema
+│   ├── rateLimit.js          # Per-IP rate limit (Upstash Redis or in-memory)
 │   ├── validate.js           # Input and output validation
 │   └── mockAnalysis.js       # Sample result for demo mode
+├── shared/                   # Types and sample analysis used by the frontend
 ├── client/
 │   ├── index.html
 │   └── src/
-│       ├── App.jsx, main.jsx, index.css
+│       ├── App.tsx, main.tsx, index.css
 │       ├── pages/            # Landing, Analyse
-│       ├── components/       # Header, InputForm, LoadingState, ResultsPanel, ScoreCard, Footer
+│       ├── components/       # Header, InputForm, LoadingState, ResultsPanel, ScoreRing, ...
 │       └── lib/              # API client, share summary
-├── test/api.test.js          # API + validation tests (node:test)
+├── test/api.test.js          # API, validation and Claude-call tests (node:test)
+├── .github/workflows/ci.yml  # Typecheck, test and build on every push and PR
 ├── vercel.json
-└── vite.config.js
+└── vite.config.ts
 ```
 
 ## Run it locally
 
-Requires Node.js 18 or newer.
+Requires Node.js 20 or newer.
 
 ```bash
 git clone <this repo>
@@ -77,8 +82,9 @@ npm run dev
 Other scripts:
 
 ```bash
-npm test          # API and validation tests
-npm run build     # build the frontend to client/dist
+npm test          # API, validation and Claude-call tests (no API key needed)
+npm run typecheck # TypeScript, strict
+npm run build     # typecheck + build the frontend to client/dist
 npm start         # serve API + built frontend on one port (3001)
 ```
 
@@ -99,19 +105,20 @@ npm start         # serve API + built frontend on one port (3001)
 
 The response is `{ input, analysis, meta }`, where `analysis` has `verdict`, `marketOpportunity`, `topRisks[3]`, `revenueModel[2]`, `competitors[3]` and `actionPlan[4]`.
 
-Other endpoint: `GET /api/health` returns `{ status, mode }`, where mode is `live` or `demo`.
+Other endpoint: `GET /api/health` returns `{ status, mode }`, where mode is `live` or `demo`. In production without an API key it returns 503 with mode `unconfigured`.
 
-Guardrails: input validation, a 10 kB body limit, 20 analyses per IP per hour, and clean error messages when Claude is unavailable.
+Guardrails: input validation, a 10 kB body limit, 20 analyses per IP per hour (configurable), security headers, a timeout on the Claude call, and clean error messages when Claude is unavailable, declines a request or returns an incomplete answer. Logs record only the stage and field lengths, never what the founder typed.
 
 ## Deploy to Vercel
 
-1. Import the repo at vercel.com/new. `vercel.json` already sets the build.
+1. Import the repo at vercel.com/new. `vercel.json` already sets the build, the function duration and security headers.
 2. Add the environment variable `ANTHROPIC_API_KEY`.
-3. Deploy.
+3. Add Upstash Redis (Vercel Marketplace → Upstash, or set `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`) so the rate limit is shared by every serverless instance. Without it, each instance counts on its own.
+4. Deploy, then open `/api/health` and check it says `"mode": "live"`.
 
-Optional variables: `ANTHROPIC_MODEL` (default `claude-sonnet-4-5`), `RATE_LIMIT_PER_HOUR`, `LITMUS_MOCK=1`.
+Optional variables: `ANTHROPIC_MODEL` (default `claude-opus-5-5`), `ANTHROPIC_EFFORT` (default `low`), `RATE_LIMIT_PER_HOUR`, `LITMUS_MOCK=1`.
 
-> The rate limit is kept in memory per serverless instance. That is fine for a demo. For production, move it to a shared store such as Upstash Redis.
+> Set a monthly spend limit for the API key in the Claude Console. The rate limit stops one person from running up the bill, not many.
 
 ## Roadmap
 

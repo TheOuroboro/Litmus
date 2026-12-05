@@ -1,3 +1,5 @@
+import { AnalysisSchema } from './litmusPrompt.js';
+
 export const STAGES = ['Just an idea', 'Building MVP', 'Already launched'];
 
 export const LIMITS = {
@@ -51,18 +53,7 @@ export function validateInput(body) {
   return { ok: true, data };
 }
 
-/** Checks that Claude's output has the shape the frontend renders. */
+/** Checks that an analysis has the shape the frontend renders. */
 export function isValidAnalysis(a) {
-  if (!a || typeof a !== 'object') return false;
-  const isStr = (v) => typeof v === 'string' && v.length > 0;
-  const arr = (v, n) => Array.isArray(v) && v.length >= n;
-  return Boolean(
-    a.verdict && Number.isFinite(Number(a.verdict.score)) && isStr(a.verdict.headline) &&
-    a.marketOpportunity && isStr(a.marketOpportunity.size) && isStr(a.marketOpportunity.trend) &&
-    isStr(a.marketOpportunity.idealCustomer) &&
-    arr(a.topRisks, 1) && a.topRisks.every((r) => isStr(r.risk) && isStr(r.explanation)) &&
-    arr(a.revenueModel, 1) && a.revenueModel.every((r) => isStr(r.model)) &&
-    arr(a.competitors, 1) && a.competitors.every((c) => isStr(c.name)) &&
-    arr(a.actionPlan, 1) && a.actionPlan.every((w) => isStr(w.week) && Array.isArray(w.actions))
-  );
+  return AnalysisSchema.safeParse(a).success;
 }

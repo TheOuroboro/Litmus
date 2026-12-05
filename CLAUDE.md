@@ -8,7 +8,7 @@ Built by Team Litmus (Abdulrahman Nurudeen Olaoluwa, Aroninuola Foluke Glory, Fa
 
 - Frontend: React 18 + Vite + TypeScript (strict), React Router, plain CSS (`client/src/index.css`), `lucide-react` icons
 - Backend: Node.js + Express, currently **JavaScript** (ESM) in `server/`
-- AI: `@anthropic-ai/sdk`, forced tool call `submit_analysis` with a JSON schema (`server/litmusPrompt.js`)
+- AI: `@anthropic-ai/sdk` 1.x, model `claude-opus-5-5` (effort `low`), structured outputs (`output_config.format`) from the zod `AnalysisSchema` in `server/litmusPrompt.js`, server-side `fallbacks: "default"` for refusals. Opus 5.5 rejects forced `tool_choice`, so don't go back to a forced tool call.
 - Deploy: Vercel. `api/index.js` wraps the Express app as one serverless function; `vercel.json` rewrites `/api/*` to it and serves `client/dist`
 - Stateless: no database, no auth
 
@@ -18,7 +18,8 @@ Built by Team Litmus (Abdulrahman Nurudeen Olaoluwa, Aroninuola Foluke Glory, Fa
 shared/        types.ts (Analysis, AnalysisInput, AnalyseResponse...) + mockAnalysis.ts — used by the frontend
 client/src/    main.tsx, App.tsx, index.css, pages/ (Landing, Analyse), components/, lib/ (api.ts, summary.ts)
 server/        app.js (routes, rate limit, errors), analyse.js (Claude call + demo mode),
-               litmusPrompt.js (system prompt + schema), validate.js, mockAnalysis.js (old JS copy), index.js (local server)
+               litmusPrompt.js (system prompt + zod schema), rateLimit.js (Upstash or in-memory), validate.js,
+               mockAnalysis.js (old JS copy), index.js (local server)
 api/index.js   Vercel entry
 test/          api.test.js (node:test, runs in demo mode)
 ```
@@ -35,7 +36,7 @@ npm run build:demo   # single-file preview build in client/dist-demo (no backend
 npm start            # serve API + built frontend on :3001
 ```
 
-Env (`.env`, see `.env.example`): `ANTHROPIC_API_KEY` (without it the API runs in demo mode and returns the sample analysis), optional `ANTHROPIC_MODEL`, `LITMUS_MOCK=1`, `RATE_LIMIT_PER_HOUR`.
+Env (`.env`, see `.env.example`): `ANTHROPIC_API_KEY` (without it the API runs in demo mode locally; in production it returns 503), optional `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`, `LITMUS_MOCK=1`, `RATE_LIMIT_PER_HOUR`, `UPSTASH_REDIS_REST_URL`/`_TOKEN` (shared rate limit).
 
 ## Design system (keep it consistent)
 
@@ -50,13 +51,13 @@ Light, modern SaaS look inspired by vrede.app and t-yap.com: Plus Jakarta Sans, 
 
 ## Status
 
-Done: full app working end to end, frontend redesigned and migrated to TypeScript, tests passing, demo build.
+Done: full app working end to end, frontend redesigned and migrated to TypeScript, tests passing, demo build. Production hardening: current model + SDK 1.x, structured outputs, refusal/timeout handling, shared rate limit, helmet + Vercel security headers, no idea text in logs, 503 when the key is missing in production, GitHub Actions CI.
 
 ## Next phase (start here)
 
 1. **Migrate the backend to TypeScript**
    - Convert `server/*.js` and `api/index.js` to TS, importing types and `mockAnalysis` from `shared/` (delete `server/mockAnalysis.js`).
    - Make it run on Vercel and locally (e.g. `tsx` for dev; compile or let Vercel build `api/index.ts`).
-   - Validate Claude's output with a runtime schema (e.g. zod) derived from or matched to `shared/types.ts`, instead of the hand-written `isValidAnalysis`.
+   - Claude's output is already validated with zod (`AnalysisSchema`); when porting, make `shared/types.ts` and the schema agree (e.g. `z.infer` checked against `Analysis`).
    - Port the tests to TS and keep them passing; add a typecheck for server code.
 2. Update the README for the TS backend, then push to GitHub and deploy to Vercel.

@@ -1,29 +1,36 @@
 import express from 'express';
 import cors from 'cors';
-import rateLimit from 'express-rate-limit';
+import helmet from 'helmet';
 import { validateInput } from './validate.js';
-import { runAnalysis, isMockMode, AnalysisError } from './analyse.js';
+import { runAnalysis, isMockMode, isMisconfigured, AnalysisError } from './analyse.js';
+import { createAnalyseLimiter } from './rateLimit.js';
 
 export function createApp() {
   const app = express();
 
   app.set('trust proxy', 1); // correct client IPs behind Vercel's proxy
   app.disable('x-powered-by');
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          'style-src': ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+          'font-src': ["'self'", 'https://fonts.gstatic.com'],
+          'img-src': ["'self'", 'data:'],
+        },
+      },
+    }),
+  );
   app.use(express.json({ limit: '10kb' }));
 
   if (process.env.NODE_ENV !== 'production') {
     app.use(cors({ origin: [/^http:\/\/localhost:\d+$/, /^http:\/\/127\.0\.0\.1:\d+$/] }));
   }
 
-  const analyseLimiter = rateLimit({
-    windowMs: 60 * 60 * 1000, // 1 hour
-    limit: Number(process.env.RATE_LIMIT_PER_HOUR) || 20,
-    standardHeaders: 'draft-7',
-    legacyHeaders: false,
-    message: { error: 'You have run 20 analyses this hour. Take a break and come back soon.' },
-  });
+  const analyseLimiter = createAnalyseLimiter();
 
   app.get('/api/health', (_req, res) => {
+    if (isMisconfigured()) return res.status(503).json({ status: 'error', mode: 'unconfigured' });
     res.json({ status: 'ok', mode: isMockMode() ? 'demo' : 'live' });
   });
 
@@ -31,7 +38,11 @@ export function createApp() {
     const result = validateInput(req.body);
     if (!result.ok) return res.status(400).json({ error: result.error });
 
-    console.log('[litmus] analyse request:', JSON.stringify(result.data));
+    // Log the shape of the request, never what the founder typed.
+    const { businessName, description, targetCustomer, stage } = result.data;
+    console.log(
+      `[litmus] analyse request: stage="${stage}" chars=${businessName.length}/${description.length}/${targetCustomer.length}`,
+    );
     const started = Date.now();
 
     try {
