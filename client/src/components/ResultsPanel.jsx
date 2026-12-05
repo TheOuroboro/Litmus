@@ -26,7 +26,9 @@ export default function ResultsPanel({ result, onReset, onEdit }) {
     <div className="results">
       {meta?.mock && (
         <div className="alert alert-info">
-          Demo mode — this is a sample analysis. Add an <code>ANTHROPIC_API_KEY</code> on the server for live results.
+          {meta.standalone
+            ? 'Preview build: this shows a sample analysis. Run the full app with a Claude API key for live results.'
+            : <>Demo mode — this is a sample analysis. Add an <code>ANTHROPIC_API_KEY</code> on the server for live results.</>}
         </div>
       )}
 
@@ -123,9 +125,11 @@ export default function ResultsPanel({ result, onReset, onEdit }) {
         <button className="btn btn-ghost" onClick={onEdit}>
           Edit inputs
         </button>
-        <button className="btn btn-ghost" onClick={() => window.print()}>
-          Save as PDF
-        </button>
+        {!meta?.standalone && (
+          <button className="btn btn-ghost" onClick={() => window.print()}>
+            Save as PDF
+          </button>
+        )}
         <span className="copied" role="status">
           {copied}
         </span>

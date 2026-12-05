@@ -1,4 +1,12 @@
+import { mockAnalysis } from '../../../server/mockAnalysis.js';
+
 export async function analyseIdea(input, { signal } = {}) {
+  if (__LITMUS_DEMO__) {
+    await new Promise((r) => setTimeout(r, 3500));
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    return { input, analysis: mockAnalysis(input), meta: { model: 'demo', mock: true, standalone: true } };
+  }
+
   let res;
   try {
     res = await fetch('/api/analyse', {

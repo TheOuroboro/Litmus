@@ -5,3 +5,4 @@ client/dist/
 .vercel/
 *.log
 .DS_Store
+client/dist-demo/
