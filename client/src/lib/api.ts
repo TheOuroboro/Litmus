@@ -1,13 +1,14 @@
-import { mockAnalysis } from '../../../server/mockAnalysis.js';
+import type { AnalyseResponse, AnalysisInput } from '../../../shared/types';
+import { mockAnalysis } from '../../../shared/mockAnalysis';
 
-export async function analyseIdea(input, { signal } = {}) {
+export async function analyseIdea(input: AnalysisInput, signal?: AbortSignal): Promise<AnalyseResponse> {
   if (__LITMUS_DEMO__) {
-    await new Promise((r) => setTimeout(r, 3500));
+    await new Promise((r) => setTimeout(r, 4000));
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     return { input, analysis: mockAnalysis(input), meta: { model: 'demo', mock: true, standalone: true } };
   }
 
-  let res;
+  let res: Response;
   try {
     res = await fetch('/api/analyse', {
       method: 'POST',
@@ -16,11 +17,11 @@ export async function analyseIdea(input, { signal } = {}) {
       signal,
     });
   } catch (err) {
-    if (err.name === 'AbortError') throw err;
+    if ((err as Error).name === 'AbortError') throw err;
     throw new Error('Could not reach the Litmus server. Check your connection and try again.');
   }
 
-  let data = null;
+  let data: unknown = null;
   try {
     data = await res.json();
   } catch {
@@ -28,7 +29,8 @@ export async function analyseIdea(input, { signal } = {}) {
   }
 
   if (!res.ok) {
-    throw new Error(data?.error || `Request failed (${res.status}). Please try again.`);
+    const message = (data as { error?: string } | null)?.error;
+    throw new Error(message || `Request failed (${res.status}). Please try again.`);
   }
-  return data;
+  return data as AnalyseResponse;
 }

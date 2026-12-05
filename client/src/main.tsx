@@ -1,13 +1,13 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, MemoryRouter } from 'react-router-dom';
-
-// The standalone demo build runs inside hosts that don't allow URL path routing.
-const Router = __LITMUS_DEMO__ ? MemoryRouter : BrowserRouter;
-import App from './App.jsx';
+import App from './App';
 import './index.css';
 
-ReactDOM.createRoot(document.getElementById('root')).render(
+// The standalone preview build runs inside hosts that don't allow path routing.
+const Router = __LITMUS_DEMO__ ? MemoryRouter : BrowserRouter;
+
+ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <Router>
       <App />
