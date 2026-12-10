@@ -2,7 +2,7 @@
 
 Litmus is an AI business-idea stress-tester. A founder enters a business name, idea, target customer and stage; Claude returns a structured analysis (readiness score, market, top 3 risks, revenue model, competitors, 30-day plan).
 
-Built by Team Litmus (Abdulrahman Nurudeen Olaoluwa, Aroninuola Foluke Glory, Fatai Adam, Isijola Marvellous) for the Claude Builder Club hackathon at UNILAG. The Claude Builder Club has asked for the GitHub repo link so Anthropic's Student Programs team can review it, so code quality and the README matter.
+Built by Team Litmus (Abdulrahman Nurudeen Olaoluwa, Aroninuola Foluke Glory, AbdulFatai Adam, Isijola Marvellous) for the Claude Builder Club hackathon at UNILAG.
 
 ## Stack
 
@@ -38,10 +38,9 @@ npm start            # serve API + built frontend on :3001
 
 Env (`.env`, see `.env.example`): `ANTHROPIC_API_KEY` (without it the API runs in demo mode locally; in production it returns 503), optional `ANTHROPIC_MODEL`, `ANTHROPIC_EFFORT`, `LITMUS_MOCK=1`, `RATE_LIMIT_PER_HOUR`, `UPSTASH_REDIS_REST_URL`/`_TOKEN` (shared rate limit).
 
-## Design system (keep it consistent)
+## Design system
 
-Light, modern SaaS look inspired by vrede.app and t-yap.com: Plus Jakarta Sans, brand blue `--brand #2f49f5` with litmus red `--red #f0435a` for risk, rounded cards (20–28px), soft shadows, pill buttons, glass sticky nav, icon tiles in soft tints. All tokens are CSS variables at the top of `client/src/index.css`. No emoji icons; use lucide-react. Must work at 375px wide.
-
+Plus Jakarta Sans, brand blue `--brand #2f49f5`, litmus red `--red #f0435a` for risk, rounded cards (20–28px), soft shadows, pill buttons, glass sticky nav, icon tiles in soft tints. All tokens are CSS variables at the top of `client/src/index.css`. No emoji icons; use lucide-react. Must work at 375px wide.
 ## Conventions and gotchas
 
 - TypeScript strict; shared types live in `shared/types.ts` and are the single source of truth for the API contract. `server/litmusPrompt.ts` has a compile-time check that `z.infer<typeof AnalysisSchema>` equals `Analysis`, so change both together.
